@@ -1,0 +1,91 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Playfair Display", Georgia, "Times New Roman", serif;
+  --font-serif: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+
+  --color-paper: #F7F3EC;
+  --color-paper-elevated: #FCFBF8;
+  --color-paper-tint: #EFEAE0;
+  --color-rule: #E0D8CB;
+  --color-rule-strong: #C9BFAE;
+  --color-ink: #1A1816;
+  --color-ink-secondary: #57524A;
+  --color-ink-muted: #767066;
+  --color-oxblood: #7C2332;
+  --color-oxblood-dark: #5E1A25;
+}
+
+@layer base {
+  html {
+    background-color: #F7F3EC;
+    color: #1A1816;
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1, h2, h3 {
+    text-wrap: balance;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-editorial {
+  font-family: var(--font-serif);
+}
+
+.editorial-drop-cap::first-letter {
+  font-family: var(--font-display);
+  font-size: 3.6rem;
+  font-weight: 600;
+  line-height: 0.82;
+  float: left;
+  padding-right: 0.65rem;
+  padding-top: 0.18rem;
+  color: #7C2332;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Gentle compositor-only fade for article & view transitions */
+@keyframes editorialEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-editorial-enter {
+  animation: editorialEnter 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Hide scrollbars cleanly for horizontal category rails */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

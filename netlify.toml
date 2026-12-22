@@ -1,0 +1,71 @@
+[build]
+  command = "npm run build"
+  publish = "dist"
+  functions = "netlify/functions"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+[functions]
+  node_bundler = "esbuild"
+
+# --- API Routes -> Netlify Functions (must precede SPA fallback) ---
+[[redirects]]
+  from = "/api/edition/generate"
+  to = "/.netlify/functions/edition-generate"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/edition/:dateKey"
+  to = "/.netlify/functions/edition-get?dateKey=:dateKey"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/editions"
+  to = "/.netlify/functions/editions-list"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/discover"
+  to = "/.netlify/functions/discover"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/rabbit-hole/connections"
+  to = "/.netlify/functions/rabbit-hole-connections"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/rabbit-hole/article"
+  to = "/.netlify/functions/rabbit-hole-article"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/rabbit-hole/random"
+  to = "/.netlify/functions/rabbit-hole-random"
+  status = 200
+  force = true
+
+# --- SPA History Fallback ---
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+# --- PWA Headers ---
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
+
+[[headers]]
+  for = "/manifest.webmanifest"
+  [headers.values]
+    Content-Type = "application/manifest+json; charset=utf-8"
+    Cache-Control = "public, max-age=0, must-revalidate"

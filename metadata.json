@@ -1,0 +1,6 @@
+{
+  "name": "The Future Foundr",
+  "description": "A daily multidisciplinary business intelligence publication. A curious mind is a competitive advantage.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

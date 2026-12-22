@@ -1,0 +1,225 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Hardened Global Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDateKey(val) {
+      return val is string && val.size() == 10 && val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- Validation Blueprints (synchronized with firebase-blueprint.json) ---
+    function isValidEdition(data, editionId) {
+      let requiredKeys = [
+        'editionId',
+        'editionNumber',
+        'dateKey',
+        'displayDate',
+        'headline',
+        'editorIntro',
+        'closingThought',
+        'isSample',
+        'articleCount',
+        'createdBy',
+        'createdAt',
+        'articles'
+      ];
+      let allowedKeys = [
+        'editionId',
+        'editionNumber',
+        'dateKey',
+        'displayDate',
+        'headline',
+        'editorIntro',
+        'closingThought',
+        'closingQuestion',
+        'isSample',
+        'articleCount',
+        'createdBy',
+        'createdAt',
+        'articles'
+      ];
+      return data.keys().hasAll(requiredKeys)
+        && data.keys().hasOnly(allowedKeys)
+        && isValidId(data.editionId)
+        && data.editionId == editionId
+        && data.editionNumber is number
+        && data.editionNumber >= 1
+        && data.editionNumber <= 100000
+        && isValidDateKey(data.dateKey)
+        && isBoundedString(data.displayDate, 4, 64)
+        && isBoundedString(data.headline, 5, 240)
+        && isBoundedString(data.editorIntro, 10, 2000)
+        && isBoundedString(data.closingThought, 10, 1200)
+        && (!('closingQuestion' in data) || isBoundedString(data.closingQuestion, 0, 600))
+        && data.isSample is bool
+        && data.articleCount is number
+        && data.articleCount >= 16
+        && data.articleCount <= 24
+        && isValidId(data.createdBy)
+        && data.createdBy == request.auth.uid
+        && data.createdAt == request.time
+        && data.articles is list
+        && data.articles.size() >= 16
+        && data.articles.size() <= 24
+        && data.articles[0] is map;
+    }
+
+    function isValidBookmark(data, userId, articleId) {
+      let requiredKeys = [
+        'articleId',
+        'userId',
+        'title',
+        'category',
+        'format',
+        'region',
+        'readingTimeMinutes',
+        'editionDate',
+        'isSample',
+        'articlePayload',
+        'savedAt'
+      ];
+      let allowedKeys = [
+        'articleId',
+        'userId',
+        'title',
+        'subtitle',
+        'category',
+        'format',
+        'region',
+        'readingTimeMinutes',
+        'editionDate',
+        'isSample',
+        'articlePayload',
+        'savedAt'
+      ];
+      return data.keys().hasAll(requiredKeys)
+        && data.keys().hasOnly(allowedKeys)
+        && isValidId(data.articleId)
+        && data.articleId == articleId
+        && isValidId(data.userId)
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isBoundedString(data.title, 2, 260)
+        && (!('subtitle' in data) || isBoundedString(data.subtitle, 0, 600))
+        && isBoundedString(data.category, 2, 100)
+        && data.format in ['FEATURE', 'INSIGHT', 'DISCOVERY']
+        && data.region in ['India', 'International', 'Global']
+        && data.readingTimeMinutes is number
+        && data.readingTimeMinutes >= 1
+        && data.readingTimeMinutes <= 60
+        && isBoundedString(data.editionDate, 1, 64)
+        && data.isSample is bool
+        && data.articlePayload is map
+        && data.savedAt == request.time;
+    }
+
+    function isValidHistoryEntry(data, userId, entryId) {
+      let requiredKeys = ['entryId', 'userId', 'dateKey', 'topics', 'createdAt'];
+      return data.keys().hasAll(requiredKeys)
+        && data.keys().hasOnly(requiredKeys)
+        && isValidId(data.entryId)
+        && data.entryId == entryId
+        && isValidId(data.userId)
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isValidDateKey(data.dateKey)
+        && data.topics is list
+        && data.topics.size() >= 1
+        && data.topics.size() <= 40
+        && data.topics[0] is string
+        && data.createdAt == request.time;
+    }
+
+    // --- /editions/{editionId}: Public non-PII daily editions ---
+    match /editions/{editionId} {
+      allow get: if isValidId(editionId);
+      allow list: if resource.data.articleCount >= 16;
+      allow create: if isVerified()
+        && isValidId(editionId)
+        && isValidEdition(incoming(), editionId);
+      allow update: if false;
+      allow delete: if isVerified()
+        && isValidId(editionId)
+        && existing().createdBy == request.auth.uid;
+    }
+
+    // --- /users/{userId}/bookmarks/{articleId}: Private per-user bookmarks ---
+    match /users/{userId}/bookmarks/{articleId} {
+      allow get: if isValidId(userId) && isValidId(articleId) && isOwner(userId);
+      allow list: if isValidId(userId) && isOwner(userId) && resource.data.userId == request.auth.uid;
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isValidId(articleId)
+        && isOwner(userId)
+        && isValidBookmark(incoming(), userId, articleId);
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isValidId(articleId)
+        && isOwner(userId)
+        && isValidBookmark(incoming(), userId, articleId)
+        && incoming().userId == existing().userId
+        && incoming().articleId == existing().articleId
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subtitle', 'category', 'format', 'region', 'readingTimeMinutes', 'editionDate', 'isSample', 'articlePayload', 'savedAt']);
+      allow delete: if isVerified()
+        && isValidId(userId)
+        && isValidId(articleId)
+        && isOwner(userId);
+    }
+
+    // --- /users/{userId}/history/{entryId}: Private per-user topic history ---
+    match /users/{userId}/history/{entryId} {
+      allow get: if isValidId(userId) && isValidId(entryId) && isOwner(userId);
+      allow list: if isValidId(userId) && isOwner(userId) && resource.data.userId == request.auth.uid;
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isValidId(entryId)
+        && isOwner(userId)
+        && isValidHistoryEntry(incoming(), userId, entryId);
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isValidId(entryId)
+        && isOwner(userId)
+        && isValidHistoryEntry(incoming(), userId, entryId)
+        && incoming().userId == existing().userId
+        && incoming().entryId == existing().entryId
+        && incoming().dateKey == existing().dateKey
+        && incoming().diff(existing()).affectedKeys().hasOnly(['topics', 'createdAt']);
+      allow delete: if isVerified()
+        && isValidId(userId)
+        && isValidId(entryId)
+        && isOwner(userId);
+    }
+  }
+}
